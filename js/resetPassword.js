@@ -38,6 +38,7 @@
 
   /* Error returned by Supabase in the link itself (e.g. otp_expired). */
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const hadCode = new URLSearchParams(window.location.search).has("code");
   const urlError = hashParams.get("error_description") ||
     new URLSearchParams(window.location.search).get("error_description");
 
@@ -53,8 +54,7 @@
       if (ready) return;
       /* A plain logged-in session is not a recovery link. */
       const isRecoveryLink =
-        hashParams.get("type") === "recovery" ||
-        new URLSearchParams(window.location.search).has("code");
+        hashParams.get("type") === "recovery" || hadCode;
       const { data } = await supabaseClient.auth.getSession();
       if (data.session && isRecoveryLink) showForm(); else showInvalid();
     }, 2000);

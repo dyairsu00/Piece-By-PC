@@ -479,6 +479,12 @@ const searchInput = document.getElementById("searchInput");
 function applyFilters() {
   const searchTerm = searchInput.value.toLowerCase().trim();
 
+  // A chip that no longer has products (hidden, renamed) falls back to All.
+  if (activeCategory !== "All" &&
+      !allProducts.some(p => window.pbpcCategoryOf(p) === activeCategory)) {
+    activeCategory = "All";
+  }
+
   window.pbpcRenderChips(
     document.getElementById("catChips"),
     allProducts,
@@ -808,6 +814,7 @@ document.getElementById("placeOrder").addEventListener("click", async () => {
     checkoutModal.classList.remove("show");
 
     await renderOrderHistory();
+    loadProducts();   // stock changed: refresh the cards
 
     await window.pieceDialog.alert({
       title: "Order placed.",
@@ -819,6 +826,7 @@ document.getElementById("placeOrder").addEventListener("click", async () => {
 
   } catch (error) {
     console.error("Order saving error:", error);
+    loadProducts();   // stock or prices may have changed: refresh the cards
     await window.pieceDialog.alert({
       title: "Order failed.",
       message: "Unable to save your order: " + error.message

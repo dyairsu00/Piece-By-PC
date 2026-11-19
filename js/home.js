@@ -224,6 +224,11 @@
   function applyFilters() {
     const term = search.value.toLowerCase().trim();
 
+    if (activeCategory !== "All" &&
+        !products.some(p => window.pbpcCategoryOf(p) === activeCategory)) {
+      activeCategory = "All";
+    }
+
     window.pbpcRenderChips(
       document.getElementById("homeChips"),
       products,

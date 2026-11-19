@@ -7,7 +7,7 @@
   "use strict";
 
   const CATEGORIES = [
-    "CPU", "Motherboard", "GPU", "RAM", "Storage","Monitor",
+    "CPU", "Motherboard", "GPU", "RAM", "Storage", "Monitor",
     "Power Supply", "Case", "Cooling", "Peripherals", "Other"
   ];
 
