@@ -1,12 +1,12 @@
 /* =========================================
    IN-PAGE DIALOG (replaces alert / confirm)
-   window.pieceDialog.confirm({ title, message, confirmText, cancelText }) -> Promise<boolean>
-   window.pieceDialog.alert({ title, message, buttonText })               -> Promise<void>
+   class Dialog    -> one instance is shared as window.pieceDialog
+   confirm({ title, message, confirmText, cancelText }) -> Promise<boolean>
+   alert({ title, message, buttonText })               -> Promise<void>
 ========================================= */
-(function () {
-  "use strict";
+class Dialog {
 
-  function open(opts, withCancel) {
+  #open(opts, withCancel) {
     return new Promise(function (resolve) {
       var previousFocus = document.activeElement;
 
@@ -70,8 +70,9 @@
     });
   }
 
-  window.pieceDialog = {
-    confirm: function (opts) { return open(opts || {}, true); },
-    alert: function (opts) { return open(opts || {}, false).then(function () {}); }
-  };
-})();
+  confirm(opts) { return this.#open(opts || {}, true); }
+
+  alert(opts) { return this.#open(opts || {}, false).then(() => {}); }
+}
+
+window.pieceDialog = new Dialog();

@@ -13,18 +13,9 @@
   let products = [];
   let activeCategory = "All";
 
-  /* CART: same localStorage key and item shape as userMenu.js, so the cart
-     carries over untouched once the visitor logs in. */
-  const CART_KEY = "pieceByPCCart";
-  let cart = [];
-  try {
-    const saved = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
-    cart = Array.isArray(saved) ? saved : [];
-  } catch (e) { cart = []; }
-
-  function saveCart() {
-    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {}
-  }
+  /* CART: the same Cart class as the shop page, so the cart carries
+     over untouched once the visitor logs in. */
+  const cart = Cart.load();
 
   function esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -38,21 +29,12 @@
     });
   }
 
-  /* Already signed in? Skip the landing page. */
+  /* Already signed in? Skip the landing page. Admin and Customer each
+     know their own home page (polymorphism). */
   async function redirectIfSignedIn() {
     try {
-      const { data: { user } } = await supabaseClient.auth.getUser();
-      if (!user) return;
-
-      const { data: profile } = await supabaseClient
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      window.location.replace(
-        profile?.role === "admin" ? "admin.html" : "userMenu.html"
-      );
+      const user = await User.current(supabaseClient);
+      if (user) window.location.replace(user.homePage);
     } catch (error) {
       console.error("Session check failed:", error);
     }
@@ -63,20 +45,19 @@
   const cartFoot = document.getElementById("cartFoot");
 
   function renderCart() {
-    const count = cart.reduce((n, i) => n + Number(i.quantity || 1), 0);
-    const total = cart.reduce(
-      (n, i) => n + Number(i.price || 0) * Number(i.quantity || 1), 0);
+    const count = cart.count;
+    const total = cart.total;
 
     document.getElementById("cartBadge").textContent = count;
     document.getElementById("cartTotal").textContent = price(total);
-    cartFoot.hidden = cart.length === 0;
+    cartFoot.hidden = cart.isEmpty;
 
-    if (!cart.length) {
+    if (cart.isEmpty) {
       cartItems.innerHTML = '<p class="cart-empty">Your cart is empty.</p>';
       return;
     }
 
-    cartItems.innerHTML = cart.map(item => `
+    cartItems.innerHTML = cart.items.map(item => `
       <div class="cart-row" data-id="${esc(item.id)}">
         <div class="cart-row-info">
           <strong>${esc(item.name)}</strong>
@@ -94,23 +75,13 @@
 
   function stockFor(id) {
     const p = products.find(x => String(x.id) === String(id));
-    return p ? Number(p.stock ?? 0) : Infinity;
+    return p ? p.stock : Infinity;
   }
 
   function addToCart(product) {
-    const id = String(product.id ?? product.name);
-    const existing = cart.find(i => String(i.id) === id);
-    const limit = Number(product.stock ?? Infinity);
-
-    if (existing) {
-      if (Number(existing.quantity || 1) >= limit) return false;
-      existing.quantity = Number(existing.quantity || 1) + 1;
-    } else {
-      cart.push({ id, name: product.name, price: Number(product.price), quantity: 1 });
-    }
-    saveCart();
+    const added = cart.add(product) === "added";
     renderCart();
-    return true;
+    return added;
   }
 
   cartItems.addEventListener("click", event => {
@@ -118,20 +89,13 @@
     if (!button) return;
 
     const id = button.closest(".cart-row").dataset.id;
-    const item = cart.find(i => String(i.id) === id);
-    if (!item) return;
+    const index = cart.items.findIndex(i => i.id === id);
+    if (index < 0) return;
 
-    if (button.dataset.act === "inc" &&
-        Number(item.quantity || 1) < stockFor(id)) {
-      item.quantity = Number(item.quantity || 1) + 1;
-    } else if (button.dataset.act === "dec") {
-      item.quantity = Number(item.quantity || 1) - 1;
-    } else if (button.dataset.act === "remove") {
-      item.quantity = 0;
-    }
+    if (button.dataset.act === "inc") cart.increase(index, stockFor(id));
+    else if (button.dataset.act === "dec") cart.decrease(index);
+    else if (button.dataset.act === "remove") cart.removeAt([index]);
 
-    cart = cart.filter(i => Number(i.quantity) > 0);
-    saveCart();
     renderCart();
   });
 
@@ -166,7 +130,7 @@
                       onerror="this.remove()">`
               : "<span>No product image</span>"}
           </div>
-          <div class="home-category">${esc(window.pbpcCategoryOf(p))}</div>
+          <div class="home-category">${esc(Categories.of(p))}</div>
           <h3>${esc(p.name)}</h3>
           <p class="home-desc">${esc(p.description || "No description available.")}</p>
           <div class="home-price">₱${price(p.price)}</div>
@@ -203,7 +167,7 @@
 
       if (error) throw error;
 
-      products = data || [];
+      products = Product.fromRows(data);
       if (!products.length) {
         grid.innerHTML = '<div class="home-message">No products available yet. Check back soon.</div>';
         return;
@@ -225,11 +189,11 @@
     const term = search.value.toLowerCase().trim();
 
     if (activeCategory !== "All" &&
-        !products.some(p => window.pbpcCategoryOf(p) === activeCategory)) {
+        !products.some(p => Categories.of(p) === activeCategory)) {
       activeCategory = "All";
     }
 
-    window.pbpcRenderChips(
+    Categories.renderChips(
       document.getElementById("homeChips"),
       products,
       activeCategory,
@@ -237,7 +201,7 @@
     );
 
     render(products.filter(p =>
-      (activeCategory === "All" || window.pbpcCategoryOf(p) === activeCategory) &&
+      (activeCategory === "All" || Categories.of(p) === activeCategory) &&
       (String(p.name || "").toLowerCase().includes(term) ||
        String(p.description || "").toLowerCase().includes(term))
     ));

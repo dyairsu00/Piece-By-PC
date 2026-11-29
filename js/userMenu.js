@@ -4,22 +4,11 @@ const supabaseClient = window.pieceByPCSupabase;
    GLOBAL STATE
 ========================================= */
 
-let cart = [];
-
-try {
-  const savedCart = JSON.parse(
-    localStorage.getItem("pieceByPCCart") || "[]"
-  );
-
-  cart = Array.isArray(savedCart) ? savedCart : [];
-} catch {
-  cart = [];
-}
+const cart = Cart.load();          // a Cart object (see models.js)
 
 let allProducts = [];
 let activeCategory = "All";
-let currentUser = null;
-let currentProfile = null;
+let currentUser = null;           // a User object: Customer or Admin
 
 /* Estimated delivery window, in days after the order date. */
 const ESTIMATED_ARRIVAL_DAYS = 5;
@@ -44,25 +33,6 @@ function escapeHTML(value) {
     '"':"&quot;",
     "'":"&#039;"
   })[character]);
-}
-
-function saveCart() {
-  localStorage.setItem("pieceByPCCart", JSON.stringify(cart));
-}
-
-function getCartCount() {
-  return cart.reduce(
-    (sum, item) => sum + Number(item.quantity || 1),
-    0
-  );
-}
-
-function getCartTotal() {
-  return cart.reduce(
-    (sum, item) =>
-      sum + Number(item.price || 0) * Number(item.quantity || 1),
-    0
-  );
 }
 
 
@@ -123,8 +93,8 @@ async function prefillAddressForm() {
   });
 
   const nameInput = document.getElementById(ADDRESS_FIELDS.recipient_name);
-  if (!nameInput.value && currentProfile?.displayName) {
-    nameInput.value = currentProfile.displayName;
+  if (!nameInput.value && currentUser?.displayName) {
+    nameInput.value = currentUser.displayName;
   }
 }
 
@@ -179,7 +149,7 @@ function showReceipt(order, items) {
   const address = order.shipping_address || null;
   const buyerName =
     address?.recipient_name ||
-    currentProfile?.displayName ||
+    currentUser?.displayName ||
     "Customer";
 
   const lines = (items || []).map(item => `
@@ -253,24 +223,21 @@ function showReceipt(order, items) {
 ========================================= */
 
 function updateCart() {
-  const count = getCartCount();
+  const count = cart.count;
 
   document.getElementById("cartCount").textContent =
     count + (count === 1 ? " item" : " items");
 
   document.getElementById("cartTotal").textContent =
-    formatPrice(getCartTotal());
+    formatPrice(cart.total);
 
-  saveCart();
+  cart.save();
 }
 
 function addToCart(product) {
-  if (
-    !product ||
-    !product.name ||
-    !Number.isFinite(Number(product.price)) ||
-    Number(product.price) < 0
-  ) {
+  const result = cart.add(product);
+
+  if (result === "invalid") {
     window.pieceDialog.alert({
       title: "Invalid product.",
       message: "This product can't be added to your cart."
@@ -278,38 +245,12 @@ function addToCart(product) {
     return;
   }
 
-  const productId = String(product.id ?? product.name);
-
-  const existingProduct = cart.find(
-    item => String(item.id) === productId
-  );
-
-  const stockLimit = allProducts.find(
-    p => String(p.id) === productId
-  )?.stock;
-
-  if (
-    existingProduct &&
-    stockLimit != null &&
-    Number(existingProduct.quantity || 1) >= Number(stockLimit)
-  ) {
+  if (result === "limit") {
     window.pieceDialog.alert({
       title: "Stock limit reached.",
       message: "You already have all available units of this product in your cart."
     });
     return;
-  }
-
-  if (existingProduct) {
-    existingProduct.quantity =
-      Number(existingProduct.quantity || 1) + 1;
-  } else {
-    cart.push({
-      id:productId,
-      name:product.name,
-      price:Number(product.price),
-      quantity:1
-    });
   }
 
   updateCart();
@@ -337,7 +278,7 @@ async function loadProducts() {
       throw error;
     }
 
-    allProducts = data || [];
+    allProducts = Product.fromRows(data);
 
     if (allProducts.length === 0) {
       productGrid.innerHTML = `
@@ -416,7 +357,7 @@ function renderProducts(products) {
           }
         </div>
 
-        <div class="product-category">${escapeHTML(window.pbpcCategoryOf(product))}</div>
+        <div class="product-category">${escapeHTML(Categories.of(product))}</div>
 
         <h3>${escapeHTML(product.name)}</h3>
 
@@ -459,11 +400,7 @@ function renderProducts(products) {
         return;
       }
 
-      addToCart({
-        id:product.id,
-        name:product.name,
-        price:product.price
-      });
+      addToCart(product);
     });
   });
 }
@@ -481,11 +418,11 @@ function applyFilters() {
 
   // A chip that no longer has products (hidden, renamed) falls back to All.
   if (activeCategory !== "All" &&
-      !allProducts.some(p => window.pbpcCategoryOf(p) === activeCategory)) {
+      !allProducts.some(p => Categories.of(p) === activeCategory)) {
     activeCategory = "All";
   }
 
-  window.pbpcRenderChips(
+  Categories.renderChips(
     document.getElementById("catChips"),
     allProducts,
     activeCategory,
@@ -494,7 +431,7 @@ function applyFilters() {
 
   const filteredProducts = allProducts.filter(product => {
     if (activeCategory !== "All" &&
-        window.pbpcCategoryOf(product) !== activeCategory) {
+        Categories.of(product) !== activeCategory) {
       return false;
     }
 
@@ -527,7 +464,7 @@ function renderCheckout() {
 
   const placeOrderButton = document.getElementById("placeOrder");
 
-  if (cart.length === 0) {
+  if (cart.isEmpty) {
     checkoutList.innerHTML = `
       <div class="empty-cart">
         Your cart is empty. Add products before checking out.
@@ -541,7 +478,7 @@ function renderCheckout() {
 
   placeOrderButton.disabled = false;
 
-  cart.forEach((item, index) => {
+  cart.items.forEach((item, index) => {
     const quantity = Number(item.quantity || 1);
     const price = Number(item.price || 0);
     const subtotal = price * quantity;
@@ -582,7 +519,7 @@ function renderCheckout() {
   });
 
   document.getElementById("checkoutTotal").textContent =
-    formatPrice(getCartTotal());
+    formatPrice(cart.total);
 }
 
 
@@ -635,7 +572,7 @@ document.getElementById("removeSelected").addEventListener("click", async () => 
     return;
   }
 
-  cart = cart.filter((item, index) => !selected.includes(index));
+  cart.removeAt(selected);
 
   updateCart();
   renderCheckout();
@@ -656,26 +593,17 @@ checkoutList.addEventListener("click", event => {
     (minusButton || plusButton).dataset.index
   );
 
-  if (!cart[index]) return;
+  if (!cart.items[index]) return;
 
   if (minusButton) {
-    cart[index].quantity =
-      Number(cart[index].quantity || 1) - 1;
-
-    if (cart[index].quantity <= 0) {
-      cart.splice(index, 1);
-    }
+    cart.decrease(index);
   } else {
-    const stockLimit = allProducts.find(
-      p => String(p.id) === String(cart[index].id)
-    )?.stock;
+    const product = allProducts.find(
+      p => String(p.id) === cart.items[index].id
+    );
 
-    if (stockLimit != null && Number(cart[index].quantity || 1) >= Number(stockLimit)) {
-      return;
-    }
-
-    cart[index].quantity =
-      Number(cart[index].quantity || 1) + 1;
+    // Product.stock is the limit; unknown product = no limit.
+    cart.increase(index, product ? product.stock : Infinity);
   }
 
   updateCart();
@@ -689,7 +617,7 @@ checkoutList.addEventListener("click", event => {
 
 
 document.getElementById("placeOrder").addEventListener("click", async () => {
-  if (cart.length === 0) {
+  if (cart.isEmpty) {
     await window.pieceDialog.alert({
       title: "Your cart is empty.",
       message: "Add some products before placing an order."
@@ -727,36 +655,11 @@ document.getElementById("placeOrder").addEventListener("click", async () => {
     const { data: live, error: liveError } = await supabaseClient
       .from("products")
       .select("id, name, price, stock, is_available")
-      .in("id", cart.map(item => item.id));
+      .in("id", cart.items.map(item => item.id));
 
     if (liveError) throw liveError;
 
-    const problems = [];
-    let priceChanged = false;
-
-    cart = cart.filter(item => {
-      const p = (live || []).find(x => String(x.id) === String(item.id));
-
-      if (!p || !p.is_available || Number(p.stock) <= 0) {
-        problems.push(`${item.name} is no longer available and was removed.`);
-        return false;
-      }
-
-      if (Number(item.quantity) > Number(p.stock)) {
-        problems.push(`${item.name}: only ${p.stock} left, quantity lowered.`);
-        item.quantity = Number(p.stock);
-      }
-
-      if (Number(item.price) !== Number(p.price)) {
-        item.price = Number(p.price);
-        priceChanged = true;
-      }
-
-      item.name = p.name;
-      return true;
-    });
-
-    if (priceChanged) problems.push("Some prices have changed. Totals were updated.");
+    const problems = cart.reconcile(live);
 
     if (problems.length) {
       updateCart();
@@ -768,47 +671,28 @@ document.getElementById("placeOrder").addEventListener("click", async () => {
       return;
     }
 
-    // Get logged-in customer
-    const {
-      data: { user },
-      error: authError
-    } = await window.pieceByPCSupabase.auth.getUser();
-
-    if (authError || !user) {
+    if (!currentUser) {
       throw new Error("Please log in first.");
     }
 
-    // The database prices the order, checks and reduces stock, and saves the
-    // order and its items in one step (see supabase/01_place_order.sql).
-    // Only product ids and quantities are sent; prices are never trusted.
-    const { data: placed, error: placeError } =
-      await window.pieceByPCSupabase.rpc("place_order", {
-        p_items: cart.map(item => ({
-          id: item.id,
-          quantity: Number(item.quantity || 1)
-        })),
-        p_address: address
-      });
-
-    if (placeError) throw placeError;
-
-    const newOrder = placed.order;
-    const receiptItems = placed.items;
+    // Order.place() sends only ids and quantities; the database sets prices.
+    const newOrder = await Order.place(supabaseClient, cart, address);
+    const receiptItems = newOrder.items;
 
     if (document.getElementById("addrSaveDefault").checked) {
       const { error: saveError } = await supabaseClient
         .from("profiles")
         .update({ address })
-        .eq("id", user.id);
+        .eq("id", currentUser.id);
 
       if (saveError) {
         console.error("Could not save default address:", saveError);
-      } else if (currentProfile) {
-        currentProfile.address = address;
+      } else {
+        currentUser.address = address;
       }
     }
 
-    cart = [];
+    cart.clear();
 
     updateCart();
     checkoutModal.classList.remove("show");
@@ -881,44 +765,17 @@ async function renderOrderHistory() {
   orderHistoryList.innerHTML = "<p>Loading your orders...</p>";
 
   try {
-    // Get logged-in customer
-    const {
-      data: { user },
-      error: authError
-    } = await window.pieceByPCSupabase.auth.getUser();
-
-    if (authError) throw authError;
-
-    if (!user) {
+    if (!currentUser) {
       orderHistoryList.innerHTML = "<p>Please log in to view your orders.</p>";
       return;
     }
 
-    // Fetch customer's orders from Supabase
-    const { data: orders, error: ordersError } =
-      await window.pieceByPCSupabase
-        .from("orders")
-        .select("id, total_amount, status, created_at, shipping_address, estimated_arrival")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
+    const orders = await Order.historyFor(supabaseClient, currentUser.id);
 
-    if (ordersError) throw ordersError;
-
-    if (!orders || orders.length === 0) {
+    if (orders.length === 0) {
       orderHistoryList.innerHTML = "<p>No orders available yet.</p>";
       return;
     }
-
-    // Fetch all items belonging to these orders
-    const orderIds = orders.map(order => order.id);
-
-    const { data: orderItems, error: itemsError } =
-      await window.pieceByPCSupabase
-        .from("order_items")
-        .select("order_id, product_name, unit_price, quantity, subtotal")
-        .in("order_id", orderIds);
-
-    if (itemsError) throw itemsError;
 
     orderHistoryList.innerHTML = "";
 
@@ -926,9 +783,7 @@ async function renderOrderHistory() {
       const orderCard = document.createElement("div");
       orderCard.className = "order-card";
 
-      const items = (orderItems || []).filter(
-        item => String(item.order_id) === String(order.id)
-      );
+      const items = order.items;
 
       const itemsHTML = items.map(item => `
         <div class="order-item-row">
@@ -946,7 +801,7 @@ async function renderOrderHistory() {
 
       orderCard.innerHTML = `
         <div class="order-card-header">
-          <strong>${escapeHTML("PPC-" + order.id)}</strong>
+          <strong>${escapeHTML(order.number)}</strong>
           <span class="order-date">${escapeHTML(orderDate)}</span>
         </div>
 
@@ -996,52 +851,23 @@ async function loadAuthenticatedUser() {
   avatarElement.textContent = "…";
 
   try {
-    const {
-      data: { user },
-      error
-    } = await supabaseClient.auth.getUser();
+    const user = await User.current(supabaseClient);
 
-    if (error || !user) {
-      console.error("Authentication error:", error);
+    if (!user) {
       window.location.replace("login.html");
       return null;
     }
 
     currentUser = user;
 
-    const { data: profile, error: profileError } =
-      await supabaseClient
-        .from("profiles")
-        .select("full_name, email, role")
-        .eq("id", user.id)
-        .maybeSingle();
-
-    if (profileError) {
-      console.error("Profile loading error:", profileError);
-    }
-
-    const name =
-      profile?.full_name?.trim() ||
-      user.user_metadata?.full_name ||
-      user.user_metadata?.name ||
-      user.email?.split("@")[0] ||
-      "Customer";
-
-    const email =
-      profile?.email ||
-      user.email ||
-      "";
-
-    currentProfile = { ...(profile || {}), displayName: name };
-
     const adminLink = document.getElementById("adminLink");
-    if (adminLink && profile?.role === "admin") {
+    if (adminLink && user.canManageProducts) {
       adminLink.style.display = "flex";
     }
 
-    nameElement.textContent = name;
-    emailElement.textContent = email;
-    avatarElement.textContent = name.charAt(0).toUpperCase();
+    nameElement.textContent = user.displayName;
+    emailElement.textContent = user.email;
+    avatarElement.textContent = user.displayName.charAt(0).toUpperCase();
 
     return user;
 
@@ -1104,6 +930,6 @@ document.getElementById("signoutBtn").addEventListener("click", async () => {
   const params = new URLSearchParams(window.location.search);
   if (params.get("checkout") === "1") {
     window.history.replaceState(null, "", window.location.pathname);
-    if (cart.length) document.getElementById("checkoutBtn").click();
+    if (!cart.isEmpty) document.getElementById("checkoutBtn").click();
   }
 })();

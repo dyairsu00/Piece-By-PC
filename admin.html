@@ -37,6 +37,9 @@
       <a href="#" class="nav-link" data-page="products">
         <span class="nav-icon">⌘</span><span class="nav-text">Products</span>
       </a>
+      <a href="#" class="nav-link" data-page="history">
+        <span class="nav-icon">⇅</span><span class="nav-text">Stock History</span>
+      </a>
       <a href="#" class="nav-link" data-page="orders">
         <span class="nav-icon">▤</span><span class="nav-text">Orders</span>
       </a>
@@ -121,7 +124,7 @@
 
         <div class="toolbar">
           <div class="search-wrap">
-            <input type="search" id="productSearch" placeholder="Search products by name or item number...">
+            <input type="search" id="productSearch" placeholder="Search products by name or item code...">
           </div>
           <select class="select" id="productFilter">
             <option value="all">All products</option>
@@ -144,6 +147,44 @@
               </tr>
             </thead>
             <tbody id="productRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- STOCK HISTORY -->
+      <section class="page-section" id="page-history">
+        <div class="page-heading">
+          <div class="eyebrow">ADMIN / 005</div>
+          <h1>Stock History.</h1>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" id="historySearch" placeholder="Search by item code, product, reason or order...">
+          </div>
+          <select class="select" id="historyFilter" aria-label="Filter by movement type">
+            <option value="all">All movements</option>
+            <option value="initial">Opening stock</option>
+            <option value="stock_in">Stock in</option>
+            <option value="stock_out">Stock out</option>
+            <option value="sale">Sales</option>
+            <option value="adjustment">Corrections</option>
+          </select>
+          <button class="btn ghost" id="exportHistoryBtn">EXPORT CSV</button>
+        </div>
+
+        <div class="form-message" id="historyNotice"></div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>DATE</th><th>ITEM</th><th>TYPE</th>
+                <th class="num">CHANGE</th><th class="num">STOCK</th>
+                <th>REASON / ORDER</th><th>BY</th>
+              </tr>
+            </thead>
+            <tbody id="historyRows"></tbody>
           </table>
         </div>
       </section>
@@ -238,6 +279,11 @@
         </select>
       </div>
       <div class="field">
+        <label for="pCode">ITEM CODE</label>
+        <input id="pCode" type="text" maxlength="20" autocomplete="off" placeholder="e.g. CPU-0001" required>
+        <small class="field-hint">Unique. Letters, numbers and dashes only (2 to 20 characters).</small>
+      </div>
+      <div class="field">
         <label for="pDescription">DESCRIPTION</label>
         <textarea id="pDescription"></textarea>
       </div>
@@ -247,8 +293,9 @@
           <input id="pPrice" type="number" min="0" step="0.01" required>
         </div>
         <div class="field">
-          <label for="pStock">STOCK</label>
+          <label for="pStock" id="pStockLabel">OPENING STOCK</label>
           <input id="pStock" type="number" min="0" step="1" required>
+          <small class="field-hint" id="pStockHint"></small>
         </div>
       </div>
       <div class="field">
@@ -273,6 +320,46 @@
   </div>
 </div>
 
+<!-- STOCK MODAL -->
+<div class="checkout-modal" id="stockModal">
+  <div class="checkout-box admin-modal-box">
+    <div class="checkout-header">
+      <h2>Update Stock.</h2>
+      <button class="close-checkout" data-close="stockModal">&times;</button>
+    </div>
+
+    <form id="stockForm" novalidate>
+      <div class="mini-row"><span class="muted">Item</span><strong id="sProduct">-</strong></div>
+      <div class="mini-row" style="margin-bottom:16px;"><span class="muted">On hand</span><strong id="sCurrent">0</strong></div>
+
+      <div class="field">
+        <label for="sType">MOVEMENT</label>
+        <select class="select" id="sType">
+          <option value="stock_in">Stock in (add received units)</option>
+          <option value="stock_out">Stock out (remove units)</option>
+          <option value="adjustment">Correction (set the counted total)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sQuantity" id="sQuantityLabel">QUANTITY</label>
+        <input id="sQuantity" type="number" min="1" step="1" required>
+        <small class="field-hint" id="sPreview"></small>
+      </div>
+      <div class="field">
+        <label for="sReason" id="sReasonLabel">REASON / NOTE</label>
+        <input id="sReason" type="text" maxlength="200" placeholder="e.g. Delivery from supplier">
+      </div>
+
+      <div class="form-message" id="stockMessage"></div>
+
+      <div class="modal-buttons">
+        <button type="button" class="btn ghost" data-close="stockModal">CANCEL</button>
+        <button type="submit" class="btn" id="stockSave">SAVE MOVEMENT</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- ORDER MODAL -->
 <div class="checkout-modal" id="orderModal">
   <div class="checkout-box admin-modal-box">
@@ -290,6 +377,7 @@
 <script src="js/config.js"></script>
 <script src="js/dialog.js"></script>
 <script src="js/categories.js"></script>
+<script src="js/models.js"></script>
 <script src="js/admin.js"></script>
 
 </body>

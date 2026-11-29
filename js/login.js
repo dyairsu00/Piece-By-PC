@@ -27,15 +27,8 @@ function showAuthMessage(message, isError = true) {
 /* Redirect users who already have an active session. */
 (async function redirectIfSignedIn() {
     try {
-        const { data: { user } } = await supabaseClient.auth.getUser();
-        if (!user) return;
-
-        const { data: profile } = await supabaseClient
-            .from("profiles").select("role").eq("id", user.id).maybeSingle();
-
-        window.location.replace(
-            profile?.role === "admin" ? "admin.html" : "userMenu.html"
-        );
+        const user = await User.current(supabaseClient);
+        if (user) window.location.replace(user.homePage);
     } catch (e) { /* stay on the login page */ }
 })();
 
@@ -111,24 +104,16 @@ document.getElementById("loginForm").addEventListener("submit", async function (
 
     showAuthMessage("Login successful. Redirecting...", false);
 
-    /* Send admins to the admin panel, everyone else to the store. */
-    const { data: profile, error: profileError } = await supabaseClient
-        .from("profiles")
-        .select("role")
-        .eq("id", data.user.id)
-        .maybeSingle();
-
-    if (profileError) {
-        console.error("Could not read profile role:", profileError);
-    }
+    /* Admin and Customer each know their own home page. */
+    const person = await User.current(supabaseClient);
 
     /* Coming from the home-page cart? Go straight to checkout. */
     const wantsCheckout =
         new URLSearchParams(window.location.search).get("next") === "checkout";
 
     window.location.replace(
-        profile?.role === "admin"
-            ? "admin.html"
+        person?.canManageProducts
+            ? person.homePage
             : wantsCheckout ? "userMenu.html?checkout=1" : "userMenu.html"
     );
 });

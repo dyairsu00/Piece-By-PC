@@ -16,8 +16,13 @@
     orders: [],
     items: [],
     profiles: [],
-    editingProductId: null
+    movements: [],
+    movementsError: "",
+    editingProductId: null,
+    stockProductId: null
   };
+
+  const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,19}$/;
 
   const $ = id => document.getElementById(id);
 
@@ -81,28 +86,23 @@
   ========================================= */
 
   async function requireAdmin() {
-    const { data: { user }, error } = await supabaseClient.auth.getUser();
+    const user = await User.current(supabaseClient);
 
-    if (error || !user) {
+    if (!user) {
       window.location.replace("login.html");
       return null;
     }
 
-    const { data: profile, error: profileError } = await supabaseClient
-      .from("profiles")
-      .select("full_name, email, role")
-      .eq("id", user.id)
-      .single();
-
-    if (profileError || !profile || profile.role !== "admin") {
-      window.location.replace("userMenu.html");
+    /* Only an Admin object may manage products (see models.js). */
+    if (!user.canManageProducts) {
+      window.location.replace(user.homePage);
       return null;
     }
 
-    $("userName").textContent = profile.full_name || "Admin";
-    $("userEmail").textContent = profile.email || user.email || "";
+    $("userName").textContent = user.fullName || "Admin";
+    $("userEmail").textContent = user.email;
     $("userAvatar").textContent =
-      (profile.full_name || profile.email || "A").trim().charAt(0).toUpperCase();
+      (user.fullName || user.email || "A").trim().charAt(0).toUpperCase();
 
     return user;
   }
@@ -127,12 +127,23 @@
     state.items = items.data || [];
     state.profiles = profiles.data || [];
 
+    // The history is optional here: if supabase/04 has not been run yet,
+    // the rest of the admin panel still loads.
+    try {
+      state.movements = await StockMovement.recent(supabaseClient);
+      state.movementsError = "";
+    } catch (error) {
+      state.movements = [];
+      state.movementsError = error.message || "Stock history is unavailable.";
+    }
+
     renderAll();
   }
 
   function renderAll() {
     renderDashboard();
     renderProducts();
+    renderHistory();
     renderOrders();
     renderCustomers();
   }
@@ -292,7 +303,7 @@
     const list = state.products.filter(p => {
       const matches = !q ||
         String(p.name || "").toLowerCase().includes(q) ||
-        String(p.id).toLowerCase().includes(q);
+        String(p.item_code || "").toLowerCase().includes(q);
 
       const passes =
         filter === "all" ||
@@ -301,7 +312,7 @@
         (filter === "low" && Number(p.stock) <= LOW_STOCK);
 
       const inCategory =
-        categoryFilter === "all" || window.pbpcCategoryOf(p) === categoryFilter;
+        categoryFilter === "all" || Categories.of(p) === categoryFilter;
 
       return matches && passes && inCategory;
     });
@@ -319,7 +330,7 @@
                   : "N/A"}</div>
                 <div>
                   <strong>${escapeHTML(p.name)}</strong>
-                  <small>Item #${escapeHTML(p.id)} · ${escapeHTML(window.pbpcCategoryOf(p))}</small>
+                  <small>${escapeHTML(p.item_code || "No code")} · ${escapeHTML(Categories.of(p))}</small>
                 </div>
               </div>
             </td>
@@ -335,6 +346,7 @@
             </td>
             <td>
               <div class="actions">
+                <button class="btn ghost small" data-stock-product="${escapeHTML(p.id)}">STOCK</button>
                 <button class="btn ghost small" data-edit-product="${escapeHTML(p.id)}">EDIT</button>
                 <button class="btn danger small" data-delete-product="${escapeHTML(p.id)}">DELETE</button>
               </div>
@@ -349,7 +361,7 @@
   $("categoryFilter").addEventListener("change", renderProducts);
 
   // Fill both category drop-downs from the shared list.
-  window.PBPC_CATEGORIES.forEach(name => {
+  Categories.list.forEach(name => {
     $("categoryFilter").add(new Option(name, name));
     $("pCategory").add(new Option(name, name));
   });
@@ -358,15 +370,38 @@
     return state.products.find(p => String(p.id) === String(id));
   }
 
+  /* The code box is filled in for new products until the admin types
+     their own code. */
+  let codeTouched = false;
+
+  $("pCode").addEventListener("input", () => { codeTouched = true; });
+
+  $("pCategory").addEventListener("change", () => {
+    if (state.editingProductId != null || codeTouched) return;
+    if (!Categories.includes($("pCategory").value)) return;
+    $("pCode").value = Categories.suggestCode(
+      $("pCategory").value, state.products.map(p => p.item_code));
+  });
+
   function openProductForm(product) {
     state.editingProductId = product ? product.id : null;
 
     $("productModalTitle").textContent = product ? "Edit Product." : "Add Product.";
     $("pName").value = product?.name || "";
-    $("pCategory").value = product ? window.pbpcCategoryOf(product) : "";
+    $("pCategory").value = product ? Categories.of(product) : "";
+    $("pCode").value = product?.item_code || "";
+    codeTouched = !!product;
     $("pDescription").value = product?.description || "";
     $("pPrice").value = product?.price ?? "";
     $("pStock").value = product?.stock ?? "";
+
+    // Stock of an existing product changes only through the STOCK form,
+    // so every change lands in the stock history.
+    $("pStock").disabled = !!product;
+    $("pStockLabel").textContent = product ? "STOCK ON HAND" : "OPENING STOCK";
+    $("pStockHint").textContent = product
+      ? "Change it with the STOCK button so it is recorded in Stock History."
+      : "Quantity received when the product is first added.";
     $("pImage").value = product?.image_url || "";
     $("pAvailable").checked = product ? !!product.is_available : true;
     $("productMessage").textContent = "";
@@ -380,7 +415,10 @@
   $("productForm").addEventListener("submit", async event => {
     event.preventDefault();
 
+    const isNew = state.editingProductId == null;
+
     const payload = {
+      item_code: $("pCode").value.trim().toUpperCase(),
       name: $("pName").value.trim(),
       category: $("pCategory").value,
       description: $("pDescription").value.trim(),
@@ -393,15 +431,29 @@
     const message = $("productMessage");
 
     if (!payload.name) { message.textContent = "Product name is required."; return; }
-    if (!window.PBPC_CATEGORIES.includes(payload.category)) {
+    if (!Categories.includes(payload.category)) {
       message.textContent = "Choose a category."; return;
     }
     if (!Number.isFinite(payload.price) || payload.price < 0) {
       message.textContent = "Enter a valid price."; return;
     }
-    if (!Number.isInteger(payload.stock) || payload.stock < 0) {
-      message.textContent = "Stock must be 0 or more."; return;
+    if (!CODE_PATTERN.test(payload.item_code)) {
+      message.textContent =
+        "Item code: 2 to 20 letters, numbers or dashes (example CPU-0001)."; return;
     }
+    const duplicate = state.products.find(p =>
+      String(p.item_code || "").toUpperCase() === payload.item_code &&
+      String(p.id) !== String(state.editingProductId));
+    if (duplicate) {
+      message.textContent =
+        `Item code ${payload.item_code} is already used by "${duplicate.name}".`;
+      return;
+    }
+    if (isNew && (!Number.isInteger(payload.stock) || payload.stock < 0)) {
+      message.textContent = "Opening stock must be a whole number, 0 or more."; return;
+    }
+    // Existing products: stock is changed only through the STOCK form.
+    if (!isNew) delete payload.stock;
 
     const saveBtn = $("productSave");
     saveBtn.disabled = true;
@@ -415,7 +467,10 @@
     saveBtn.disabled = false;
 
     if (error || !saved?.length) {
-      message.textContent = error?.message || "Not allowed: nothing was saved.";
+      // 23505 = unique violation: someone else used this code a moment ago.
+      message.textContent = error?.code === "23505"
+        ? `Item code ${payload.item_code} is already used.`
+        : error?.message || "Not allowed: nothing was saved.";
       return;
     }
 
@@ -427,6 +482,12 @@
   $("productRows").addEventListener("click", async event => {
     const edit = event.target.closest("[data-edit-product]");
     const del = event.target.closest("[data-delete-product]");
+    const stockBtn = event.target.closest("[data-stock-product]");
+
+    if (stockBtn) {
+      const product = findProduct(stockBtn.dataset.stockProduct);
+      if (product) openStockForm(product);
+    }
 
     if (edit) {
       const product = findProduct(edit.dataset.editProduct);
@@ -471,6 +532,147 @@
     toast(toggle.checked ? "Product is now visible." : "Product hidden.");
     await refresh();
   });
+
+  /* =========================================
+     STOCK IN / OUT / CORRECTION
+  ========================================= */
+
+  function openStockForm(product) {
+    state.stockProductId = product.id;
+
+    $("sProduct").textContent = `${product.item_code || "No code"} · ${product.name}`;
+    $("sCurrent").textContent = Number(product.stock || 0);
+    $("sType").value = "stock_in";
+    $("sQuantity").value = "";
+    $("sReason").value = "";
+    $("stockMessage").textContent = "";
+    syncStockForm();
+
+    openModal("stockModal");
+    $("sQuantity").focus();
+  }
+
+  // Labels, limits and the "new stock will be" preview follow the movement type.
+  function syncStockForm() {
+    const product = findProduct(state.stockProductId);
+    const type = $("sType").value;
+    const current = Number(product?.stock || 0);
+    const quantity = parseInt($("sQuantity").value, 10);
+
+    $("sQuantityLabel").textContent =
+      type === "adjustment" ? "NEW COUNTED STOCK" : "QUANTITY";
+    $("sQuantity").min = type === "adjustment" ? "0" : "1";
+    $("sReasonLabel").textContent =
+      type === "adjustment" ? "REASON (REQUIRED)" : "REASON / NOTE";
+
+    if (!Number.isInteger(quantity)) { $("sPreview").textContent = ""; return; }
+
+    const next = type === "stock_in" ? current + quantity
+               : type === "stock_out" ? current - quantity
+               : quantity;
+    $("sPreview").textContent = next < 0
+      ? `Not enough stock: only ${current} on hand.`
+      : `Stock will go from ${current} to ${next}.`;
+  }
+
+  $("sType").addEventListener("change", syncStockForm);
+  $("sQuantity").addEventListener("input", syncStockForm);
+
+  $("stockForm").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const product = findProduct(state.stockProductId);
+    if (!product) return;
+
+    const type = $("sType").value;
+    const quantity = parseInt($("sQuantity").value, 10);
+    const reason = $("sReason").value.trim();
+    const message = $("stockMessage");
+    const current = Number(product.stock || 0);
+
+    if (!Number.isInteger(quantity) || quantity < (type === "adjustment" ? 0 : 1)) {
+      message.textContent = type === "adjustment"
+        ? "Enter the counted stock (0 or more)."
+        : "Quantity must be a whole number, 1 or more.";
+      return;
+    }
+    if (type === "stock_out" && quantity > current) {
+      message.textContent = `Not enough stock: only ${current} on hand.`;
+      return;
+    }
+    if (type === "adjustment" && !reason) {
+      message.textContent = "Give a reason for the correction."; return;
+    }
+    if (type === "adjustment" && quantity === current) {
+      message.textContent = `Stock is already ${current}.`; return;
+    }
+
+    const saveBtn = $("stockSave");
+    saveBtn.disabled = true;
+    message.textContent = "Saving...";
+
+    try {
+      await StockMovement.record(supabaseClient, product.id, type, quantity, reason);
+    } catch (error) {
+      saveBtn.disabled = false;
+      message.textContent = error.message || "Could not save the movement.";
+      return;
+    }
+
+    saveBtn.disabled = false;
+    closeModal("stockModal");
+    toast("Stock updated.");
+    await refresh();
+  });
+
+  /* =========================================
+     STOCK HISTORY
+  ========================================= */
+
+  function filteredMovements() {
+    const q = $("historySearch").value.trim().toLowerCase();
+    const filter = $("historyFilter").value;
+
+    return state.movements.filter(m =>
+      (filter === "all" || m.type === filter) &&
+      (!q ||
+        m.itemCode.toLowerCase().includes(q) ||
+        m.productName.toLowerCase().includes(q) ||
+        m.reason.toLowerCase().includes(q) ||
+        m.reference.toLowerCase().includes(q)));
+  }
+
+  function movementBy(m) {
+    return m.createdBy ? customerLabel(m.createdBy) : "System";
+  }
+
+  function renderHistory() {
+    $("historyNotice").textContent = state.movementsError
+      ? "Stock history is not available yet. Run supabase/04_stock_movements.sql. (" +
+        state.movementsError + ")"
+      : "";
+
+    const list = filteredMovements();
+
+    $("historyRows").innerHTML = list.length
+      ? list.map(m => `
+        <tr>
+          <td>${escapeHTML(formatDate(m.createdAt))}</td>
+          <td>
+            <strong>${escapeHTML(m.productName)}</strong>
+            <small>${escapeHTML(m.itemCode)}</small>
+          </td>
+          <td><span class="badge ${m.isIncrease ? "ok" : "warn"}">${escapeHTML(m.label.toUpperCase())}</span></td>
+          <td class="num"><span class="${m.isIncrease ? "change-up" : "change-down"}">${m.changeText}</span></td>
+          <td class="num">${m.before} → ${m.after}</td>
+          <td>${escapeHTML([m.reason, m.reference].filter(Boolean).join(" · ") || "-")}</td>
+          <td>${escapeHTML(movementBy(m))}</td>
+        </tr>`).join("")
+      : '<tr><td colspan="7" class="table-empty">No stock movements found.</td></tr>';
+  }
+
+  $("historySearch").addEventListener("input", renderHistory);
+  $("historyFilter").addEventListener("change", renderHistory);
 
   /* =========================================
      ORDERS
@@ -609,6 +811,31 @@
     const a = document.createElement("a");
     a.href = url;
     a.download = "piece-by-pc-orders-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  $("exportHistoryBtn").addEventListener("click", () => {
+    const rows = filteredMovements();
+    if (!rows.length) { toast("No stock movements to export.", true); return; }
+
+    const lines = [["Date", "Item code", "Product", "Type", "Change",
+                    "Stock before", "Stock after", "Reason", "Reference", "By"]];
+
+    rows.forEach(m => lines.push([
+      new Date(m.createdAt).toISOString(), m.itemCode, m.productName, m.label,
+      m.change, m.before, m.after, m.reason, m.reference, movementBy(m)
+    ]));
+
+    const csv = lines.map(r => r.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "piece-by-pc-stock-history-" + new Date().toISOString().slice(0, 10) + ".csv";
     document.body.appendChild(a);
     a.click();
     a.remove();
