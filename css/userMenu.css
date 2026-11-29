@@ -1022,10 +1022,14 @@ h1 {
   .address-grid { grid-template-columns:1fr; }
 }
 
+/* Margin 0 removes the browser's own header/footer (page title and site
+   address) from the printed receipt; the box gets its own padding instead. */
+@page { margin:0; }
+
 @media print {
   body > *:not(.receipt-overlay) { display:none !important; }
   .receipt-overlay { position:static; background:none; padding:0; display:block; }
-  .receipt-box { border:0; max-height:none; overflow:visible; width:100%; background:#fff; color:#000; }
+  .receipt-box { border:0; max-height:none; overflow:visible; width:100%; background:#fff; color:#000; padding:18mm; box-sizing:border-box; }
   .receipt-head p, .receipt-meta span:first-child, .receipt-line small { color:#444; }
   .receipt-actions { display:none !important; }
 }
