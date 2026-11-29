@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080808">
+<title>Piece by PC | Computer Hardware &amp; Solutions</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="css/index.css">
+<link rel="stylesheet" href="css/home.css">
+<script src="js/theme.js"></script>
+</head>
+
+<body>
+
+<header class="navbar">
+
+    <a class="logo" href="index.html" id="logo">
+        <div class="logo-icon">P</div>
+        <div class="logo-name">Piece <span>by PC</span></div>
+    </a>
+
+    <div class="nav-actions">
+        <div class="nav-label">COMPUTER HARDWARE &amp; SOLUTIONS</div>
+
+        <button class="theme-toggle" id="themeToggle" type="button"
+                aria-label="Switch to light mode" aria-pressed="false">
+            <span class="theme-icon" id="themeIcon" aria-hidden="true">☼</span>
+            <span id="themeText">LIGHT MODE</span>
+        </button>
+
+        <button class="nav-btn" id="cartOpen" type="button" aria-haspopup="dialog">
+            CART (<span id="cartBadge">0</span>)
+        </button>
+
+        <a class="nav-btn" href="login.html">LOG IN</a>
+        <a class="nav-btn solid" href="signup.html">SIGN UP</a>
+    </div>
+
+</header>
+
+<main>
+
+<!-- WELCOME -->
+<section class="hero">
+
+    <div class="hero-content">
+        <div class="eyebrow">WELCOME / 000</div>
+        <h1>Build it.<br>Piece by PC.</h1>
+        <p class="subtitle">
+            Processors, graphics cards, memory, storage and cooling.
+            Everything you need for your next build, in one place.
+        </p>
+
+        <div class="hero-actions">
+            <a class="login-btn" href="#shop">BROWSE PARTS &nbsp; ↓</a>
+            <a class="ghost-btn" href="signup.html">CREATE ACCOUNT</a>
+        </div>
+
+        <p class="create-account">
+            Already have an account?
+            <a href="login.html">Log in</a>
+        </p>
+    </div>
+
+    <div class="blueprint-area">
+        <svg viewBox="0 0 650 570"
+             xmlns="http://www.w3.org/2000/svg"
+             role="img"
+             aria-label="Technical blueprint of PC components">
+
+            <defs>
+                <pattern id="grid" width="20" height="20"
+                         patternUnits="userSpaceOnUse">
+                    <path d="M20 0H0V20" class="fine"/>
+                </pattern>
+            </defs>
+
+            <rect width="650" height="570"
+                  fill="url(#grid)" opacity=".2"/>
+
+            <text x="15" y="25">FIG. 001 / PC COMPONENT ANATOMY</text>
+            <path d="M15 38H635" class="fine"/>
+
+            <!-- PC CASE -->
+
+            <path class="line"
+                d="M175 150L360 85L510 170L325 235Z"/>
+
+            <path class="line"
+                d="M175 150V405L325 495V235"/>
+
+            <path class="line"
+                d="M325 235L510 170V425L325 495"/>
+
+            <!-- SIDE PANEL -->
+
+            <path class="fine"
+                d="M190 165L310 235V468L190 398Z"/>
+
+            <path class="fine"
+                d="M203 180L298 236V449L203 394Z"/>
+
+            <!-- MOTHERBOARD -->
+
+            <path class="line"
+                d="M225 215L350 170L450 225L325 270Z"/>
+
+            <path class="line"
+                d="M225 215V340L325 398V270"/>
+
+            <path class="line"
+                d="M325 270L450 225V350L325 398"/>
+
+            <!-- CPU -->
+
+            <path class="line"
+                d="M295 220L355 198L395 220L335 243Z"/>
+
+            <path class="fine"
+                d="M295 220V260L335 283V243
+                   M335 283L395 260V220"/>
+
+            <path class="fine"
+                d="M305 222L355 205
+                   M315 228L365 211
+                   M325 234L375 217"/>
+
+            <!-- RAM -->
+
+            <path class="line"
+                d="M405 190L445 212V270L405 248Z"/>
+
+            <path class="fine"
+                d="M415 198V253M425 204V259
+                   M435 210V265"/>
+
+            <!-- GPU -->
+
+            <path class="line"
+                d="M240 300L380 250L435 280L295 330Z"/>
+
+            <path class="line"
+                d="M240 300V350L295 382V330
+                   M295 382L435 330V280"/>
+
+            <ellipse cx="315" cy="300" rx="21" ry="13"
+                     class="line"/>
+
+            <ellipse cx="380" cy="277" rx="21" ry="13"
+                     class="line"/>
+
+            <circle cx="315" cy="300" r="5" class="line"/>
+            <circle cx="380" cy="277" r="5" class="line"/>
+
+            <!-- COOLING -->
+
+            <ellipse cx="450" cy="355" rx="28" ry="43"
+                     class="line"/>
+
+            <ellipse cx="450" cy="355" rx="7" ry="10"
+                     class="line"/>
+
+            <path class="fine"
+                d="M450 312Q475 325 457 345
+                   M478 355Q463 378 453 363
+                   M450 398Q425 385 443 365
+                   M422 355Q437 332 447 347"/>
+
+            <!-- STORAGE -->
+
+            <path class="line"
+                d="M205 415L260 395L290 412L235 432Z"/>
+
+            <path class="fine"
+                d="M205 415V438L235 455V432
+                   M235 455L290 435V412"/>
+
+            <!-- LABELS -->
+
+            <path class="fine" d="M345 200L475 115H570"/>
+            <text x="480" y="105">01 / CPU</text>
+            <text x="480" y="119" class="small">PROCESSOR</text>
+
+            <path class="fine" d="M430 210L530 175H610"/>
+            <text x="535" y="164">02 / RAM</text>
+
+            <path class="fine" d="M380 300L510 310H610"/>
+            <text x="515" y="300">03 / GPU</text>
+            <text x="515" y="314" class="small">GRAPHICS CARD</text>
+
+            <path class="fine" d="M470 355L540 405H610"/>
+            <text x="545" y="395">04 / COOLING</text>
+
+            <path class="fine" d="M230 425L100 460H25"/>
+            <text x="25" y="448">05 / STORAGE</text>
+
+            <!-- DIMENSIONS -->
+
+            <path class="dash" d="M150 145V410"/>
+            <path class="dash" d="M155 415H315"/>
+
+            <path class="fine"
+                d="M145 145H160M145 410H160"/>
+
+            <path class="fine" d="M15 530H635"/>
+
+            <text x="15" y="548" class="small">
+                PIECE BY PC / ENGINEERING SERIES
+            </text>
+
+            <text x="635" y="548" class="small"
+                  text-anchor="end">
+                001 — 005
+            </text>
+
+        </svg>
+    </div>
+
+</section>
+
+<!-- SHOP PREVIEW -->
+<section class="shop" id="shop">
+
+    <div class="shop-head">
+        <div>
+            <div class="eyebrow">THE SHOP / 001</div>
+            <h2>Available Parts</h2>
+        </div>
+        <input type="search" id="homeSearch" placeholder="Search products"
+               aria-label="Search products">
+    </div>
+
+    <div class="cat-chips" id="homeChips" aria-label="Filter by part type"></div>
+
+    <div class="home-grid" id="homeGrid">
+        <div class="home-message">Loading products...</div>
+    </div>
+
+    <p class="shop-note">
+        Add what you like to your cart. You'll log in or
+        <a href="signup.html">create an account</a> when you check out.
+    </p>
+
+</section>
+
+</main>
+
+<!-- CART -->
+<div class="cart-overlay" id="cartOverlay" hidden>
+    <div class="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+        <div class="cart-top">
+            <h2 id="cartTitle">Your Cart</h2>
+            <button class="cart-close" id="cartClose" type="button" aria-label="Close cart">✕</button>
+        </div>
+
+        <div class="cart-items" id="cartItems"></div>
+
+        <div class="cart-foot" id="cartFoot">
+            <div class="cart-total">
+                <span>TOTAL</span>
+                <strong>₱<span id="cartTotal">0.00</span></strong>
+            </div>
+            <a class="login-btn cart-checkout" href="login.html?next=checkout">
+                LOG IN TO CHECK OUT &nbsp; →
+            </a>
+            <p class="cart-alt">
+                New here? <a href="signup.html">Create an account</a>.
+                Your cart will be waiting.
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="bottom-label">
+    COMPUTER PERIPHERALS &nbsp; | &nbsp; HARD COMPONENTS
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/categories.js"></script>
+<script src="js/models.js"></script>
+<script src="js/home.js"></script>
+
+</body>
+</html>

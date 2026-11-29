@@ -1,0 +1,50 @@
+erDiagram
+    AUTH_USERS ||--o| PROFILES : "has profile"
+    AUTH_USERS ||--o{ ORDERS : places
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    PRODUCTS ||--o{ ORDER_ITEMS : "sold as"
+    PRODUCTS ||--o{ STOCK_MOVEMENTS : "has history"
+    PROFILES {
+        uuid id PK
+        text full_name
+        text email
+        text role "customer or admin"
+        jsonb address
+    }
+    PRODUCTS {
+        bigint id PK
+        text item_code UK "e.g. CPU-0001"
+        text name
+        text category
+        numeric price "0 or more"
+        int stock "0 or more"
+        bool is_available
+    }
+    ORDERS {
+        bigint id PK
+        uuid user_id FK
+        numeric total_amount
+        text status
+        jsonb shipping_address
+    }
+    ORDER_ITEMS {
+        bigint id PK
+        bigint order_id FK
+        bigint product_id FK
+        text product_name
+        numeric unit_price
+        int quantity
+    }
+    STOCK_MOVEMENTS {
+        bigint id PK
+        bigint product_id FK "set null if product deleted"
+        text item_code "copied"
+        text product_name "copied"
+        text movement_type
+        int quantity_change
+        int stock_before
+        int stock_after
+        text reason
+        text reference
+        uuid created_by
+    }
