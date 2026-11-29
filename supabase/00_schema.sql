@@ -45,6 +45,7 @@ create table if not exists public.products (
   created_at    timestamptz default now(),
   category      text not null default 'Other'   -- allowed names: 03_categories.sql
   -- item_code  : added by 04_stock_movements.sql
+  -- unique name: index added by 05_unique_product_name.sql
 );
 
 create table if not exists public.orders (

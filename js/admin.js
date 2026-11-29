@@ -449,6 +449,14 @@
         `Item code ${payload.item_code} is already used by "${duplicate.name}".`;
       return;
     }
+    const sameName = state.products.find(p =>
+      String(p.name || "").trim().toLowerCase() === payload.name.toLowerCase() &&
+      String(p.id) !== String(state.editingProductId));
+    if (sameName) {
+      message.textContent =
+        `A product named "${sameName.name}" already exists (${sameName.item_code || "no code"}).`;
+      return;
+    }
     if (isNew && (!Number.isInteger(payload.stock) || payload.stock < 0)) {
       message.textContent = "Opening stock must be a whole number, 0 or more."; return;
     }
@@ -468,9 +476,11 @@
 
     if (error || !saved?.length) {
       // 23505 = unique violation: someone else used this code a moment ago.
-      message.textContent = error?.code === "23505"
-        ? `Item code ${payload.item_code} is already used.`
-        : error?.message || "Not allowed: nothing was saved.";
+      message.textContent = error?.code !== "23505"
+        ? error?.message || "Not allowed: nothing was saved."
+        : /products_name_unique/.test(error.message || "")
+          ? `A product named "${payload.name}" already exists.`
+          : `Item code ${payload.item_code} is already used.`;
       return;
     }
 
